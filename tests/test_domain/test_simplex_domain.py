@@ -174,3 +174,55 @@ def test_partial(matrices, sample_surface):
     assert boundary._sample_surface == True
     for v1, v2 in zip(simplex_domain._vert_matrix, boundary._vert_matrix):
         assert torch.allclose(v1.tensor, v2.tensor, atol=1e-12, rtol=0)
+
+
+def test_is_inside_non_alphabetical_labels():
+    domain = SimplexDomain(
+        simplex_matrix=[
+            LabelTensor(torch.tensor([[0.0, 0.0]]), labels=["x", "t"]),
+            LabelTensor(torch.tensor([[10.0, 0.0]]), labels=["x", "t"]),
+            LabelTensor(torch.tensor([[0.0, 1.0]]), labels=["x", "t"]),
+        ]
+    )
+
+    pt_in_xt = LabelTensor(torch.tensor([[5.0, 0.2]]), labels=["x", "t"])
+    pt_in_tx = LabelTensor(torch.tensor([[0.2, 5.0]]), labels=["t", "x"])
+    pt_out_xt = LabelTensor(torch.tensor([[0.2, 5.0]]), labels=["x", "t"])
+    pt_out_tx = LabelTensor(torch.tensor([[5.0, 0.2]]), labels=["t", "x"])
+
+    for pt in (pt_in_xt, pt_in_tx):
+        res = domain.is_inside(pt)
+        assert isinstance(res, bool)
+        assert res is True
+
+    for pt in (pt_out_xt, pt_out_tx):
+        res = domain.is_inside(pt)
+        assert isinstance(res, bool)
+        assert res is False
+
+    pts = domain.sample(20)
+    for i in range(len(pts)):
+        assert domain.is_inside(pts[i : i + 1], check_border=True) is True
+
+
+def test_update_non_alphabetical_labels():
+    domain_1 = SimplexDomain(simplex_matrix=__matrices[0])
+    domain_2 = SimplexDomain(
+        simplex_matrix=[
+            LabelTensor(torch.tensor([[0.0, 0.0]]), labels=["x", "t"]),
+            LabelTensor(torch.tensor([[10.0, 0.0]]), labels=["x", "t"]),
+            LabelTensor(torch.tensor([[0.0, 1.0]]), labels=["x", "t"]),
+        ]
+    )
+
+    updated = domain_1.update(domain_2)
+    assert torch.allclose(
+        updated.vert_matrix["x"].tensor, domain_2.vert_matrix["x"].tensor
+    )
+    assert torch.allclose(
+        updated.vert_matrix["t"].tensor, domain_2.vert_matrix["t"].tensor
+    )
+    pt_in = LabelTensor(torch.tensor([[5.0, 0.2]]), labels=["x", "t"])
+    pt_out = LabelTensor(torch.tensor([[0.2, 5.0]]), labels=["x", "t"])
+    assert updated.is_inside(pt_in) is True
+    assert updated.is_inside(pt_out) is False

@@ -66,12 +66,16 @@ class SimplexDomain(BaseDomain):
                 f"Got {sorted(point.labels)}, expected {self.variables}."
             )
 
+        # Align vertices with sorted domain variables
+        vert_matrix = self._vert_matrix[self.variables].tensor
+
         # Shift the point by the last vertex
-        shift_point = point[self.variables] - self._vert_matrix[-1]
-        shift_point = shift_point.tensor.reshape(-1, 1)
+        shift_point = (point[self.variables].tensor - vert_matrix[-1]).reshape(
+            -1, 1
+        )
 
         # Shift the vertices by the last vertex
-        shift_vert = (self._vert_matrix[:-1] - self._vert_matrix[-1]).T
+        shift_vert = (vert_matrix[:-1] - vert_matrix[-1]).T
 
         # Compute barycentric coordinates
         coords = torch.linalg.solve(shift_vert, shift_point)
@@ -80,9 +84,13 @@ class SimplexDomain(BaseDomain):
 
         # If check_border is False -- use tolerance for numerical errors
         if not check_border:
-            return torch.all(coords > 1e-6) & torch.all(coords < 1 - 1e-6)
+            return (
+                torch.all(coords > 1e-6) & torch.all(coords < 1 - 1e-6)
+            ).item()
 
-        return torch.all(coords >= -1e-6) & torch.all(coords <= 1 + 1e-6)
+        return (
+            torch.all(coords >= -1e-6) & torch.all(coords <= 1 + 1e-6)
+        ).item()
 
     def update(self, domain):
         """
@@ -107,7 +115,7 @@ class SimplexDomain(BaseDomain):
         vert_matrix = []
         for v in domain.vert_matrix:
             vert = v.reshape(1, -1)
-            vert.labels = domain.variables
+            vert.labels = domain.vert_matrix.labels
             vert_matrix.append(vert)
 
         # Replace geometry
