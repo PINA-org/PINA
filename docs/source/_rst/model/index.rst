@@ -20,6 +20,7 @@ pina.model
     GraphNeuralKernel <graph_neural_operator_integral_kernel>
     PirateNet <pirate_network>
     EquivariantGraphNeuralOperator <equivariant_graph_neural_operator>
+    MeshGraphNet <mesh_graph_net>
     SINDy <sindy>
     Vectorized Spline <vectorized_spline>
     Kolmogorov-Arnold Network <kolmogorov_arnold_network>
