@@ -165,7 +165,6 @@ class BaseProblem(ProblemInterface):
         # If sample_rules is provided, apply custom discretisation
         if sample_rules is not None:
             for d in domains:
-
                 # Discretise each variable according to its custom rules
                 discretised_tensor = [
                     self.domains[d].sample(rules["n"], rules["mode"], var)

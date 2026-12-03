@@ -133,8 +133,7 @@ class SelfAdaptivePhysicsInformedSolver(PhysicsInformedMixin, MultiModelSolver):
         # Check that all domains have been discretised
         if not problem.are_all_domains_discretised:
             raise ValueError(
-                "All domains must be discretised before initializing the "
-                "solver."
+                "All domains must be discretised before initializing the solver."
             )
 
         # Compute the number of points for each condition

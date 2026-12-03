@@ -228,7 +228,6 @@ class Trainer(lightning.pytorch.Trainer):
 
         # Check that all domains are discretised, otherwise raise an error
         if not self.solver.problem.are_all_domains_discretised:
-
             # Get the list of sampled domains from the problem
             sampled_domains = self.solver.problem.discretised_domains
 

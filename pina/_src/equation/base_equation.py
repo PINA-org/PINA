@@ -48,7 +48,6 @@ class BaseEquation(metaclass=ABCMeta):
         """
         # Iterate over all attributes of the Equation
         for key, val in self.__dict__.items():
-
             # Move tensors in dictionaries to the specified device
             if isinstance(val, dict):
                 self.__dict__[key] = {

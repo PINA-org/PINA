@@ -24,7 +24,6 @@ _DEPRECATED_IMPORTS = {"AbstractProblem": "BaseProblem"}
 
 def __getattr__(name):
     if name in _DEPRECATED_IMPORTS:
-
         warnings.warn(
             f"Importing '{name}' from 'pina.problem' is deprecated; use "
             f"pina.problem.{_DEPRECATED_IMPORTS[name]} instead.",

@@ -158,7 +158,6 @@ class InversePoisson2DSquareProblem(SpatialProblem, InverseProblem):
 
         # Load data if requested
         if load:
-
             # Define URLs for input and output data
             input_url = (
                 "https://github.com/PINA-org/PINA-Tutorials/raw/refs/heads/main"

@@ -175,8 +175,7 @@ class DataModule(LightningDataModule):
         ):
             if not 0.0 <= value <= 1.0:
                 raise ValueError(
-                    f"`{name}` must belong to the interval [0, 1]. "
-                    f"Got {value}."
+                    f"`{name}` must belong to the interval [0, 1]. Got {value}."
                 )
 
         # Check that train_size, test_size and val_size sum to 1
@@ -426,8 +425,7 @@ class DataModule(LightningDataModule):
         self.test_dataset = self.aggregate_condition_rows(test_rows)
 
         logger.debug(
-            "Created datasets with %d train, %d validation, and %d test "
-            "batches.",
+            "Created datasets with %d train, %d validation, and %d test batches.",
             len(self.train_dataset),
             len(self.val_dataset),
             len(self.test_dataset),

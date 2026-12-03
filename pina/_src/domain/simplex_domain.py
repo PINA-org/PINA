@@ -170,7 +170,6 @@ class SimplexDomain(BaseDomain):
 
         # If only the surface is to be sampled
         if self._sample_surface:
-
             # Pick one face of the simplex at random for each point and set the
             # corresponding barycentric coordinate to zero.
             face_idx = torch.randint(0, vert_matrix.shape[0], (n,))

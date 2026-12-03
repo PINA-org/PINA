@@ -79,7 +79,6 @@ class MetricTracker(Callback):
         """
         # Only collect metrics after the first epoch to ensure they are logged
         if trainer.current_epoch > 0:
-
             # Collect the metrics that are being tracked
             tracked_metrics = {
                 k: v

@@ -219,7 +219,6 @@ class GraphTimeSeriesCondition(GraphCondition, TimeSeriesCondition):
 
         try:
             for step in range(1, series.shape[1]):
-
                 # The control is an input only and is never predicted
                 current_control = _select_features(
                     series[:, step - 1], self._control
@@ -231,17 +230,15 @@ class GraphTimeSeriesCondition(GraphCondition, TimeSeriesCondition):
                     state_labels=state_labels,
                     control_labels=control_labels,
                 )
-                
+
                 setattr(batch, self.key, model_input)
 
                 # Forward the graph and compare only the state columns
                 prediction = solver.forward(batch)
                 if self._residual_addition:
                     prediction = prediction + current_state
-                
-                target_state = _select_features(
-                    series[:, step], self._state
-                )
+
+                target_state = _select_features(series[:, step], self._state)
                 residuals.append(prediction - target_state)
 
                 # Only the predicted state is fed back
@@ -249,8 +246,8 @@ class GraphTimeSeriesCondition(GraphCondition, TimeSeriesCondition):
         finally:
             setattr(batch, self.key, original)
 
-        logger.debug("Residulas shape", torch.stack(residuals).shape)        
-        
+        logger.debug("Residulas shape", torch.stack(residuals).shape)
+
         return torch.stack(residuals).as_subclass(torch.Tensor)
 
     def test(self, solver):

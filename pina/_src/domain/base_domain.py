@@ -60,7 +60,6 @@ class BaseDomain(DomainInterface, metaclass=ABCMeta):
 
         # Iterate over variables_dict items
         for k, v in variables_dict.items():
-
             # Fixed variables
             if isinstance(v, (int, float)):
                 self._fixed[k] = v

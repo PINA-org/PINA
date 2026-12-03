@@ -66,7 +66,6 @@ class SelfAdaptiveWeighting(BaseWeighting):
 
         # Iterate over conditions
         for condition, loss in losses.items():
-
             # Compute gradients
             grads = torch.autograd.grad(
                 loss,

@@ -292,25 +292,21 @@ class ResidualFeedForward(torch.nn.Module):
             for net in transformer_nets:
                 if not isinstance(net, nn.Module):
                     raise ValueError(
-                        "transformer_nets needs to be a list of "
-                        "torch.nn.Module."
+                        "transformer_nets needs to be a list of torch.nn.Module."
                     )
                 x = torch.rand(10, input_dimensions)
                 try:
                     out = net(x)
                 except RuntimeError as e:
                     raise ValueError(
-                        "transformer network input incompatible with "
-                        "input_dimensions."
+                        "transformer network input incompatible with input_dimensions."
                     ) from e
                 if out.shape[-1] != inner_size:
                     raise ValueError(
-                        "transformer network output incompatible with "
-                        "inner_size."
+                        "transformer network output incompatible with inner_size."
                     )
         else:
             raise RuntimeError(
-                "Runtime error for transformer nets, check official "
-                "documentation."
+                "Runtime error for transformer nets, check official documentation."
             )
         return transformer_nets

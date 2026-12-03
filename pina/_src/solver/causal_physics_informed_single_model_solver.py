@@ -238,7 +238,6 @@ class CausalPhysicsInformedSingleModelSolver(
 
         # Iterate over the time steps
         for step in time_steps:
-
             # Append the temporal variable to the spatial input tensor
             spatial_pts = data["input"].extract(self.spatial_variables)
             time_pts = LabelTensor(

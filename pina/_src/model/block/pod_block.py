@@ -166,8 +166,7 @@ class PODBlock(torch.nn.Module):
         else:
             if randomized:
                 warnings.warn(
-                    "Considering a randomized algorithm to compute the POD "
-                    "basis"
+                    "Considering a randomized algorithm to compute the POD basis"
                 )
                 u, s, _ = torch.svd_lowrank(X.T, q=X.shape[0])
 
