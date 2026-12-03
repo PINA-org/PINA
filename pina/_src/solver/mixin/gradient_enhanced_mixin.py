@@ -121,7 +121,6 @@ class GradientEnhancedMixin:
         """
         # Regularize the loss with the gradient penalty if needed
         if condition_name in self.regularized_conditions:
-
             # Apply labels to the residual tensor for gradient computation
             self.residual_tensor.labels = [
                 f"res_{i}" for i in range(self.residual_tensor.shape[1])

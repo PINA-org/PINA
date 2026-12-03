@@ -257,7 +257,6 @@ class SplineSurface(torch.nn.Module):
 
         # If control points are not provided, initialize them
         if control_points is None:
-
             # Check that there are enough knots to define control points
             if (
                 len(self.spline_u.knots) < self.spline_u.order + 1

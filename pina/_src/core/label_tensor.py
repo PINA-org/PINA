@@ -180,8 +180,7 @@ class LabelTensor(torch.Tensor):
                     dof_list = dof if isinstance(dof, (list, range)) else [dof]
                     if not isinstance(dof_list, (list, range)):
                         raise ValueError(
-                            f"'dof' should be a list or range, not"
-                            f" {type(dof_list)}"
+                            f"'dof' should be a list or range, not {type(dof_list)}"
                         )
                     validate_dof(dof_list, tensor_shape[dim])
                 else:

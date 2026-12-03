@@ -291,8 +291,7 @@ class RBFBlock(torch.nn.Module):
                 raise ValueError("`degree` must be at least -1.")
             if value < min_degree:
                 warnings.warn(
-                    "`degree` is too small for this kernel. Setting to "
-                    f"{min_degree}.",
+                    f"`degree` is too small for this kernel. Setting to {min_degree}.",
                     UserWarning,
                 )
         self._degree = value
@@ -310,8 +309,7 @@ class RBFBlock(torch.nn.Module):
 
         if d.shape[0] != y.shape[0]:
             raise ValueError(
-                "The first dim of d must have the same length as "
-                "the first dim of y."
+                "The first dim of d must have the same length as the first dim of y."
             )
 
         if isinstance(self.smoothing, (int, float)):
@@ -376,8 +374,7 @@ class RBFBlock(torch.nn.Module):
         nx, ndim = x.shape
         if ndim != self.y.shape[1]:
             raise ValueError(
-                "Expected the second dim of `x` to have length "
-                f"{self.y.shape[1]}."
+                f"Expected the second dim of `x` to have length {self.y.shape[1]}."
             )
 
         kernel_func = radial_functions[self.kernel]

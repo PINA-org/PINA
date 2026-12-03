@@ -35,7 +35,6 @@ _DEPRECATED_IMPORTS = {"NormalizerDataCallback": "DataNormalizer"}
 
 def __getattr__(name):
     if name in _DEPRECATED_IMPORTS:
-
         warnings.warn(
             f"Importing '{name}' from 'pina.callback' is deprecated; use "
             f"pina.callback.{_DEPRECATED_IMPORTS[name]} instead.",

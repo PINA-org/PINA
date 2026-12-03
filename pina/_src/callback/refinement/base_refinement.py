@@ -83,7 +83,6 @@ class BaseRefinement(Callback, RefinementInterface):
 
         # Validate conditions and solver
         for cond in self._condition_to_update:
-
             # Check if condition exists in the problem
             if cond not in solver.problem.conditions:
                 raise RuntimeError(
@@ -132,7 +131,6 @@ class BaseRefinement(Callback, RefinementInterface):
 
         # Sample if it's time to refine
         if epoch % self.sample_every == 0 and epoch != 0:
-
             # Update points for each condition to update
             for name in self._condition_to_update:
                 condition = solver.problem.conditions[name]

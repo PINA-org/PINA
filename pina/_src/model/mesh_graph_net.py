@@ -1,10 +1,10 @@
 """Module for the MeshGraphNet model class."""
 
+from pina._src.model.feed_forward import FeedForward
 import torch
 from pina._src.core.utils import check_positive_integer
 from pina._src.model.block.message_passing.mesh_graph_net_block import (
     MeshGraphNetBlock,
-    _build_mlp,
 )
 
 
@@ -108,31 +108,45 @@ class MeshGraphNet(torch.nn.Module):
         check_positive_integer(n_layers, strict=True)
         check_positive_integer(n_message_passing_steps, strict=True)
 
-        mlp_kwargs = {
-            "hidden_dim": hidden_dim,
-            "n_layers": n_layers,
-            "activation": activation,
-        }
-
         # Encoder
-        self.node_encoder = _build_mlp(
-            node_feature_dim, hidden_dim, layer_norm=True, **mlp_kwargs
+        self.node_encoder = FeedForward(
+            input_dimensions=node_feature_dim,
+            output_dimensions=hidden_dim,
+            inner_size=hidden_dim,
+            n_layers=n_layers,
+            func=activation,
         )
-        self.edge_encoder = _build_mlp(
-            edge_feature_dim, hidden_dim, layer_norm=True, **mlp_kwargs
+        self.node_norm = torch.nn.LayerNorm(hidden_dim)
+
+        self.edge_encoder = FeedForward(
+            input_dimensions=edge_feature_dim,
+            output_dimensions=hidden_dim,
+            inner_size=hidden_dim,
+            n_layers=n_layers,
+            func=activation,
         )
+        self.edge_norm = torch.nn.LayerNorm(hidden_dim)
 
         # Processor: one block per step, parameters are not shared
         self.blocks = torch.nn.ModuleList(
             [
-                MeshGraphNetBlock(aggr=aggr, **mlp_kwargs)
+                MeshGraphNetBlock(
+                    aggr=aggr,
+                    hidden_dim=hidden_dim,
+                    n_layers=n_layers,
+                    activation=activation,
+                )
                 for _ in range(n_message_passing_steps)
             ]
         )
 
         # Decoder: no layer normalization, the output is unbounded
-        self.decoder = _build_mlp(
-            hidden_dim, output_dim, layer_norm=False, **mlp_kwargs
+        self.decoder = FeedForward(
+            input_dimensions=hidden_dim,
+            output_dimensions=output_dim,
+            inner_size=hidden_dim,
+            n_layers=n_layers,
+            func=activation,
         )
 
     def forward(self, graph):
@@ -157,7 +171,9 @@ class MeshGraphNet(torch.nn.Module):
 
         # Encode
         x = self.node_encoder(x)
+        x = self.node_norm(x)
         edge_attr = self.edge_encoder(edge_attr)
+        edge_attr = self.edge_norm(edge_attr)
 
         # Share the edge latents across the leading dimensions of the nodes
         if edge_attr.dim() < x.dim():

@@ -41,7 +41,6 @@ def __getattr__(name):
         return Condition
 
     if name in _DEPRECATED_IMPORTS:
-
         warnings.warn(
             f"Importing '{name}' from 'pina' is deprecated; use "
             f"pina.{_DEPRECATED_IMPORTS[name]} instead.",

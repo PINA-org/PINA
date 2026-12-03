@@ -80,7 +80,6 @@ class Union(BaseOperation):
 
         # Iterate over geometries in shuffled order
         for idx, gi in enumerate(shuffled_geometries):
-
             # If no points to allocate (possible if len(self.geometries) > n)
             if alloc[idx] == 0:
                 continue

@@ -133,7 +133,6 @@ class SinkhornLoss(BaseDualLoss):
 
         # Perform Sinkhorn iterations in log space for numerical stability
         for _ in range(self.iterations):
-
             # Update dual potential f with the softmin operation in log space
             softmin_f = torch.logsumexp((g.unsqueeze(0) - C) / self.eps, dim=1)
             f = self.eps * (log_a - softmin_f)

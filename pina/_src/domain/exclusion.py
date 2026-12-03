@@ -101,7 +101,6 @@ class Exclusion(BaseOperation):
 
         # Iterate over geometries in shuffled order
         for idx, gi in enumerate(shuffled_geometries):
-
             # If no points to allocate (possible if len(self.geometries) > n)
             if alloc[idx] == 0:
                 continue
@@ -111,7 +110,6 @@ class Exclusion(BaseOperation):
 
             # Sample until we have enough points
             while len(sampled_points) < alloc[idx]:
-
                 # Sample a sufficiently large number of points
                 batch_size = 2 * (alloc[idx] - len(sampled_points))
                 pts = self.geometries[gi].sample(batch_size, mode)
