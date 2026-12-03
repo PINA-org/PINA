@@ -202,7 +202,6 @@ class ContinuousConvBlock(BaseContinuousConv):
         indeces_channels = []
 
         for stride_idx, current_stride in enumerate(self._stride):
-
             # indeces of points falling into filter range
             indeces = index[stride_idx][batch_idx]
 
@@ -239,7 +238,6 @@ class ContinuousConvBlock(BaseContinuousConv):
         # append the index for each stride
         index = []
         for _, current_stride in enumerate(self._stride):
-
             tmp = check_point(X, current_stride, self._dim)
             index.append(tmp)
 
@@ -342,7 +340,6 @@ class ContinuousConvBlock(BaseContinuousConv):
         tot_dim = self._output_numb_field * self._input_numb_field
 
         for batch_idx, x in enumerate(X):
-
             # extract mapped points
             stacked_input, indeces_channels = self._extract_mapped_points(
                 batch_idx, self._index, x
@@ -412,7 +409,6 @@ class ContinuousConvBlock(BaseContinuousConv):
         tot_dim = self._input_numb_field * self._output_numb_field
 
         for batch_idx, x in enumerate(X):
-
             # extract mapped points
             stacked_input, indeces_channels = self._extract_mapped_points(
                 batch_idx, self._index, x
@@ -488,7 +484,6 @@ class ContinuousConvBlock(BaseContinuousConv):
         ]
 
         for batch_idx, x in enumerate(X):
-
             # accumulator for the convolution on different batches
             accumulator_batch = torch.zeros(
                 size=(
@@ -526,7 +521,6 @@ class ContinuousConvBlock(BaseContinuousConv):
 
                 # for each channel field compute transpose convolution
                 for idx_conv, idx_channel_out in enumerate(iterate_conv):
-
                     # index for input channels
                     idx_channel_in = idx_conv % self._input_numb_field
 

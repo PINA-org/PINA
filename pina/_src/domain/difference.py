@@ -90,7 +90,6 @@ class Difference(BaseOperation):
 
         # Sample until we have enough points
         while len(samples) < n:
-
             # Sample a sufficiently large number of points
             batch_size = 2 * (n - len(samples))
             pts = self.geometries[0].sample(batch_size, mode)

@@ -23,7 +23,6 @@ _DEPRECATED_IMPORTS = {
 
 def __getattr__(name):
     if name in _DEPRECATED_IMPORTS:
-
         warnings.warn(
             f"Importing '{name}' from 'pina.optim' is deprecated; use "
             f"pina.optim.{_DEPRECATED_IMPORTS[name]} instead.",

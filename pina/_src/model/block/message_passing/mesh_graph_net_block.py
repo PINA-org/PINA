@@ -6,34 +6,6 @@ from pina._src.core.utils import check_positive_integer
 from pina._src.model.feed_forward import FeedForward
 
 
-def _build_mlp(
-    input_dim, output_dim, hidden_dim, n_layers, activation, layer_norm
-):
-    """
-    Build the multi-layer perceptron used by the MeshGraphNet components.
-
-    :param int input_dim: The input dimension.
-    :param int output_dim: The output dimension.
-    :param int hidden_dim: The dimension of the hidden layers.
-    :param int n_layers: The number of hidden layers.
-    :param torch.nn.Module activation: The activation function.
-    :param bool layer_norm: If ``True``, a layer normalization is applied to
-        the output.
-    :return: The multi-layer perceptron.
-    :rtype: torch.nn.Module
-    """
-    mlp = FeedForward(
-        input_dimensions=input_dim,
-        output_dimensions=output_dim,
-        inner_size=hidden_dim,
-        n_layers=n_layers,
-        func=activation,
-    )
-    if layer_norm:
-        return torch.nn.Sequential(mlp, torch.nn.LayerNorm(output_dim))
-    return mlp
-
-
 class MeshGraphNetBlock(MessagePassing):
     r"""
     Implementation of the MeshGraphNet block.
@@ -87,6 +59,7 @@ class MeshGraphNetBlock(MessagePassing):
         n_layers=2,
         activation=torch.nn.ReLU,
         aggr="add",
+        layer_norm=True,
         node_dim=-2,
         flow="source_to_target",
     ):
@@ -106,11 +79,14 @@ class MeshGraphNetBlock(MessagePassing):
             Default is "add", which sums the updated edge latents on the
             receiver nodes, as the ``unsorted_segment_sum`` of the original
             implementation.
+        :param bool layer_norm: If ``True``, layer normalization is applied to
+            the outputs of the edge and node networks. Default is ``True``.
         :param int node_dim: The axis along which to propagate. Default is -2.
         :param str flow: The direction of message passing. Available options
             are "source_to_target" and "target_to_source". See
             :class:`torch_geometric.nn.MessagePassing` for more details.
             Default is "source_to_target".
+
         :raises AssertionError: If ``hidden_dim`` is not a positive integer.
         :raises AssertionError: If ``n_layers`` is not a positive integer.
         """
@@ -121,24 +97,30 @@ class MeshGraphNetBlock(MessagePassing):
         check_positive_integer(n_layers, strict=True)
 
         # Edge network: [sender, receiver, edge] -> edge
-        self.edge_net = _build_mlp(
-            input_dim=3 * hidden_dim,
-            output_dim=hidden_dim,
-            hidden_dim=hidden_dim,
+        self.edge_net = FeedForward(
+            input_dimensions=3 * hidden_dim,
+            output_dimensions=hidden_dim,
+            inner_size=hidden_dim,
             n_layers=n_layers,
-            activation=activation,
-            layer_norm=True,
+            func=activation,
         )
+        if layer_norm:
+            self.edge_net = torch.nn.Sequential(
+                self.edge_net, torch.nn.LayerNorm(hidden_dim)
+            )
 
         # Node network: [node, aggregated edges] -> node
-        self.node_net = _build_mlp(
-            input_dim=2 * hidden_dim,
-            output_dim=hidden_dim,
-            hidden_dim=hidden_dim,
+        self.node_net = FeedForward(
+            input_dimensions=2 * hidden_dim,
+            output_dimensions=hidden_dim,
+            inner_size=hidden_dim,
             n_layers=n_layers,
-            activation=activation,
-            layer_norm=True,
+            func=activation,
         )
+        if layer_norm:
+            self.node_net = torch.nn.Sequential(
+                self.node_net, torch.nn.LayerNorm(hidden_dim)
+            )
 
     def forward(self, x, edge_index, edge_attr):
         """

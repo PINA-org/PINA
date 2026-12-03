@@ -57,10 +57,8 @@ class EnsembleMixin(MultiModelMixin):
 
         # Try - finally to ensure active model index is always restored
         try:
-
             # Iterate over all ensemble models to compute individual losses
             for model_idx in range(self.num_models):
-
                 # Set the active model index for the current iteration
                 self._active_model_idx = model_idx
 
@@ -74,7 +72,6 @@ class EnsembleMixin(MultiModelMixin):
 
         # Ensure that the active model index is always restored
         finally:
-
             # Restore the previous active model index after computation
             self._active_model_idx = previous_active_model_idx
 

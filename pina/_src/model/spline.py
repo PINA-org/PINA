@@ -173,7 +173,6 @@ class Spline(torch.nn.Module):
         """
         # Precompute for orders 2 to k
         for i in range(2, self.order + 1):
-
             # Denominators for the derivative recurrence relations
             left_den = self.knots[i - 1 : -1] - self.knots[:-i]
             right_den = self.knots[i:] - self.knots[1 : -i + 1]
@@ -221,7 +220,6 @@ class Spline(torch.nn.Module):
 
         # One-dimensional knots case: ensure rightmost boundary inclusion
         if self._boundary_interval_idx is not None:
-
             # Extract left and right knots of the rightmost interval
             knot_left = knots[..., self._boundary_interval_idx]
             knot_right = knots[..., self._boundary_interval_idx + 1]
@@ -244,7 +242,6 @@ class Spline(torch.nn.Module):
 
         # Iterative case of recursion
         for i in range(1, self.order):
-
             # Compute the denominators for both terms
             denom1 = knots[..., i:-1] - knots[..., : -(i + 1)]
             denom2 = knots[..., i + 1 :] - knots[..., 1:-i]
@@ -320,14 +317,12 @@ class Spline(torch.nn.Module):
 
         # Iterate over derivative degrees
         for _ in range(1, degree + 1):
-
             # Current degree derivatives (with dummy at index 0 for convenience)
             current_der = [None] * (self.order + 1)
             current_der[1] = torch.zeros_like(derivatives[1])
 
             # Iterate over basis orders
             for o in range(2, self.order + 1):
-
                 # Retrieve precomputed factors
                 left_fac = getattr(self, f"_left_factor_order_{o}")
                 right_fac = getattr(self, f"_right_factor_order_{o}")
@@ -372,7 +367,6 @@ class Spline(torch.nn.Module):
         """
         # If control points are not provided, initialize them
         if control_points is None:
-
             # Check that there are enough knots to define control points
             if len(self.knots) < self.order + 1:
                 raise ValueError(
@@ -421,7 +415,6 @@ class Spline(torch.nn.Module):
         """
         # If a dictionary is provided, initialize knots accordingly
         if isinstance(value, dict):
-
             # Check that required keys are present
             required_keys = {"n", "min", "max", "mode"}
             if not required_keys.issubset(value.keys()):
@@ -437,7 +430,6 @@ class Spline(torch.nn.Module):
 
             # Automatic sampling of interpolating knots
             elif value["mode"] == "auto":
-
                 # Repeat the first and last knots 'order' times
                 initial_knots = torch.ones(self.order) * value["min"]
                 final_knots = torch.ones(self.order) * value["max"]

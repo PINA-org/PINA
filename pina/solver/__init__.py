@@ -93,7 +93,6 @@ _REMOVED_IMPORTS = {
 
 def __getattr__(name):
     if name in _DEPRECATED_IMPORTS:
-
         warnings.warn(
             f"Importing '{name}' from 'pina.solver' is deprecated; use "
             f"pina.solver.{_DEPRECATED_IMPORTS[name]} instead.",

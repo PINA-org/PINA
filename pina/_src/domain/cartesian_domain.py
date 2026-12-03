@@ -224,7 +224,6 @@ class CartesianDomain(BaseDomain):
 
         # Iterate over ranged variables
         for var, (low, high) in self._range.items():
-
             # Fix the variable to its low value to get the lower face
             lower = CartesianDomain({**self._fixed, **self._range, var: low})
 

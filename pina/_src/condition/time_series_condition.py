@@ -170,9 +170,7 @@ def _select_features(tensor, selector):
     return selected
 
 
-def _concat_features(
-    state, control, state_labels=None, control_labels=None
-):
+def _concat_features(state, control, state_labels=None, control_labels=None):
     """
     Concatenate state and control columns along the feature dimension.
 
@@ -352,9 +350,7 @@ class TimeSeriesCondition(TensorCondition):
             steps, or fewer than ``n_windows`` valid windows are available.
         """
         time_steps = self._input.shape[1]
-        unroll_length = (
-            time_steps if unroll_length is None else unroll_length
-        )
+        unroll_length = time_steps if unroll_length is None else unroll_length
         n_windows = (
             max(time_steps - unroll_length + 1, 1)
             if n_windows is None
@@ -440,7 +436,6 @@ class TimeSeriesCondition(TensorCondition):
 
         # Unroll the autoregressive prediction
         for step in range(n_steps):
-
             # The control is an input only and is never predicted
             current_control = None if control is None else control[:, step]
             model_input = _concat_features(

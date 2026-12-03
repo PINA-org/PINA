@@ -80,7 +80,6 @@ class ResidualBasedAttentionMixin:
 
         # Iterate over all conditions to initialize the attention weights
         for cond in self.regularized_conditions:
-
             # Get the condition object
             condition = self.problem.conditions[cond]
 
@@ -118,7 +117,6 @@ class ResidualBasedAttentionMixin:
         """
         # Apply residual-based attention mechanism if needed
         if condition_name in self.regularized_conditions:
-
             # Compute the normalized residuals norm for the current condition
             res_abs = torch.linalg.vector_norm(
                 self.residual_tensor, ord=2, dim=1, keepdim=True

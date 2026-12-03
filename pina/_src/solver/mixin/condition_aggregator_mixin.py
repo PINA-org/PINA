@@ -35,7 +35,6 @@ class ConditionAggregatorMixin:
 
         # Loop through each condition in the batch and compute its scalar loss
         for condition_name, data in batch:
-
             # Compute the scalar loss for the current condition
             condition_losses[condition_name] = self._compute_condition_loss(
                 condition=self.problem.conditions[condition_name],

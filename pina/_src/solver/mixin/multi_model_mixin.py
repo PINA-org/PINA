@@ -39,7 +39,6 @@ class MultiModelMixin:
         for optimizer, scheduler, model in zip(
             self.optimizers, self.schedulers, self.models
         ):
-
             # Hook the optimizer to the model parameters
             optimizer.hook(model.parameters())
 
