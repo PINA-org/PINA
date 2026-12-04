@@ -611,13 +611,17 @@ class GraphTimeSeriesProblem(BaseProblem):
     output_variables = ["u", "v"]
     conditions = {}
 
-    def __init__(self):
+    def __init__(self, state=None, control=None):
         graph = RadiusGraph(
             x=LabelTensor(torch.rand((20, 10, 2)), ["u", "v"]),
             pos=torch.rand((20, 2)),
             radius=0.2,
         )
-        self.conditions = {"time": GraphTimeSeriesCondition(graph, key="x")}
+        self.conditions = {
+            "time": GraphTimeSeriesCondition(
+                graph, key="x", state=state, control=control
+            )
+        }
         super().__init__()
 
 
@@ -684,27 +688,65 @@ def test_transform_graph_time_series_keeps_labels():
     assert x.max() <= 0.25
 
 
-def test_transform_graph_time_series_adds_column():
-    problem = GraphTimeSeriesProblem()
+def _add_column_w(mini_batch):
+    x = mini_batch.x
+    extra = torch.zeros(*x.shape[:-1], 1)
+    mini_batch.x = LabelTensor(
+        torch.cat([x.as_subclass(torch.Tensor), extra], dim=-1),
+        x.labels + ["w"],
+    )
+    return mini_batch
 
-    def add_column(mini_batch):
-        x = mini_batch.x
-        extra = torch.zeros(*x.shape[:-1], 1)
-        mini_batch.x = LabelTensor(
-            torch.cat([x.as_subclass(torch.Tensor), extra], dim=-1),
-            x.labels + ["w"],
-        )
-        return mini_batch
 
+def _labels_received_by_model(condition):
+    # Run evaluate with a solver that records the labels of its input
+    received = []
+
+    class Solver:
+        def forward(self, batch):
+            received.append(batch.x.labels)
+            return batch.x.extract(["u", "v"])
+
+    condition.evaluate(condition.data[0], Solver())
+    return received
+
+
+def test_transform_graph_time_series_declared_column_reaches_model():
+    # "w" does not exist when the condition is created: it is added by the
+    # transform, and its label is declared as control beforehand
+    problem = GraphTimeSeriesProblem(state=["u", "v"], control=["w"])
     dm = DataModule(
-        problem=problem, mini_batch_rule=_TIME_RULE, transform=add_column
+        problem=problem, mini_batch_rule=_TIME_RULE, transform=_add_column_w
     )
     dm.setup()
 
     # The feature dimension may change, the leading dimensions are kept
-    x = problem.conditions["time"].data[0].x
+    condition = problem.conditions["time"]
+    x = condition.data[0].x
     assert x.labels == ["u", "v", "w"]
     assert x.shape[:-1] == (2, 3, x.shape[2])
+
+    # The model receives the state and the added control column
+    received = _labels_received_by_model(condition)
+    assert received
+    assert all(labels == ["u", "v", "w"] for labels in received)
+
+
+def test_transform_graph_time_series_undeclared_column_is_ignored():
+    # The state defaults to the columns at creation, ["u", "v"]: a column added
+    # by the transform and declared neither as state nor as control is kept in
+    # the mini-batch but never passed to the model
+    problem = GraphTimeSeriesProblem()
+    dm = DataModule(
+        problem=problem, mini_batch_rule=_TIME_RULE, transform=_add_column_w
+    )
+    dm.setup()
+
+    condition = problem.conditions["time"]
+    assert condition.data[0].x.labels == ["u", "v", "w"]
+    received = _labels_received_by_model(condition)
+    assert received
+    assert all(labels == ["u", "v"] for labels in received)
 
 
 def test_transform_graph_time_series_reshape_raises():
