@@ -3,7 +3,11 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from pina.condition import GraphInputTargetCondition, InputTargetCondition
+from pina.condition import (
+    GraphInputTargetCondition,
+    GraphTimeSeriesCondition,
+    InputTargetCondition,
+)
 from pina import DataModule, LabelTensor, Trainer
 from pina.graph import RadiusGraph
 from pina.model import FeedForward
@@ -599,6 +603,165 @@ def test_store_data_is_deprecated():
     with pytest.warns(DeprecationWarning):
         data = condition.store_data(batch_size=10)
     assert len(data) == 10
+
+
+class GraphTimeSeriesProblem(BaseProblem):
+
+    input_variables = ["u", "v"]
+    output_variables = ["u", "v"]
+    conditions = {}
+
+    def __init__(self, state=None, control=None):
+        graph = RadiusGraph(
+            x=LabelTensor(torch.rand((20, 10, 2)), ["u", "v"]),
+            pos=torch.rand((20, 2)),
+            radius=0.2,
+        )
+        self.conditions = {
+            "time": GraphTimeSeriesCondition(
+                graph, key="x", state=state, control=control
+            )
+        }
+        super().__init__()
+
+
+_TIME_RULE = {"time": {"n_subgraphs": 2, "unroll_length": 3, "n_windows": 2}}
+
+
+def test_transform_tensor_condition():
+    problem = _create_problem("tensor")
+    name = next(iter(problem.conditions))
+    raw = problem.conditions[name]._input.clone()
+
+    def double_input(mini_batch):
+        return {**mini_batch, "input": mini_batch["input"] * 2}
+
+    dm = DataModule(problem=problem, shuffle=False, transform=double_input)
+    dm.setup()
+    # A second setup rebuilds the mini-batches: no double application
+    dm.setup()
+
+    stored = problem.conditions[name].data[0]["input"]
+    assert torch.allclose(stored, raw * 2)
+    # The condition's raw data is left untouched
+    assert torch.allclose(problem.conditions[name]._input, raw)
+
+
+def test_transform_per_condition():
+    problem = _create_problem("pinn")
+    calls = []
+
+    def record(mini_batch):
+        calls.append(mini_batch)
+        return mini_batch
+
+    dm = DataModule(problem=problem, batch_size=10, transform={"D": record})
+    dm.setup()
+
+    assert len(calls) == len(problem.conditions["D"])
+
+
+def test_transform_unknown_condition_raises():
+    problem = _create_problem("pinn")
+
+    with pytest.raises(ValueError, match="unknown conditions"):
+        DataModule(problem=problem, transform={"missing": lambda mb: mb})
+
+
+def test_transform_graph_time_series_keeps_labels():
+    problem = GraphTimeSeriesProblem()
+
+    def normalize(mini_batch):
+        x = mini_batch.x
+        mini_batch.x = LabelTensor(
+            (x.as_subclass(torch.Tensor) - 0.5) / 2.0, labels=x.labels
+        )
+        return mini_batch
+
+    dm = DataModule(
+        problem=problem, mini_batch_rule=_TIME_RULE, transform=normalize
+    )
+    dm.setup()
+
+    x = problem.conditions["time"].data[0].x
+    assert x.labels == ["u", "v"]
+    assert x.max() <= 0.25
+
+
+def _add_column_w(mini_batch):
+    x = mini_batch.x
+    extra = torch.zeros(*x.shape[:-1], 1)
+    mini_batch.x = LabelTensor(
+        torch.cat([x.as_subclass(torch.Tensor), extra], dim=-1),
+        x.labels + ["w"],
+    )
+    return mini_batch
+
+
+def _labels_received_by_model(condition):
+    # Run evaluate with a solver that records the labels of its input
+    received = []
+
+    class Solver:
+        def forward(self, batch):
+            received.append(batch.x.labels)
+            return batch.x.extract(["u", "v"])
+
+    condition.evaluate(condition.data[0], Solver())
+    return received
+
+
+def test_transform_graph_time_series_declared_column_reaches_model():
+    # "w" does not exist when the condition is created: it is added by the
+    # transform, and its label is declared as control beforehand
+    problem = GraphTimeSeriesProblem(state=["u", "v"], control=["w"])
+    dm = DataModule(
+        problem=problem, mini_batch_rule=_TIME_RULE, transform=_add_column_w
+    )
+    dm.setup()
+
+    # The feature dimension may change, the leading dimensions are kept
+    condition = problem.conditions["time"]
+    x = condition.data[0].x
+    assert x.labels == ["u", "v", "w"]
+    assert x.shape[:-1] == (2, 3, x.shape[2])
+
+    # The model receives the state and the added control column
+    received = _labels_received_by_model(condition)
+    assert received
+    assert all(labels == ["u", "v", "w"] for labels in received)
+
+
+def test_transform_graph_time_series_undeclared_column_is_ignored():
+    # The state defaults to the columns at creation, ["u", "v"]: a column added
+    # by the transform and declared neither as state nor as control is kept in
+    # the mini-batch but never passed to the model
+    problem = GraphTimeSeriesProblem()
+    dm = DataModule(
+        problem=problem, mini_batch_rule=_TIME_RULE, transform=_add_column_w
+    )
+    dm.setup()
+
+    condition = problem.conditions["time"]
+    assert condition.data[0].x.labels == ["u", "v", "w"]
+    received = _labels_received_by_model(condition)
+    assert received
+    assert all(labels == ["u", "v"] for labels in received)
+
+
+def test_transform_graph_time_series_reshape_raises():
+    problem = GraphTimeSeriesProblem()
+
+    def flatten(mini_batch):
+        x = mini_batch.x
+        mini_batch.x = x.reshape(-1, x.shape[-1])
+        return mini_batch
+
+    dm = DataModule(
+        problem=problem, mini_batch_rule=_TIME_RULE, transform=flatten
+    )
+    with pytest.raises(ValueError, match="leading dimensions"):
+        dm.setup()
 
 
 def test_has_batch_size():

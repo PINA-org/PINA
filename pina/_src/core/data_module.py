@@ -47,6 +47,24 @@ class DataModule(LightningDataModule):
     ``[condition_id, mini_batch_id]`` rows, and the mini-batches are
     materialized in :meth:`transfer_batch_to_device`.
 
+    An optional ``transform`` is applied once to every stored mini-batch in
+    :meth:`setup`, e.g. to normalize the data with statistics computed by
+    the user, add features, or attach masks. It receives a mini-batch and
+    returns the transformed one: a dictionary of fields for tensor
+    conditions, a graph for graph conditions. Since it runs once, it is not
+    suited to random augmentations that should change at every epoch. For
+    input-target conditions, the
+    :class:`~pina.callback.DataNormalizer` callback computes the
+    normalization statistics on the training split instead.
+
+    For graph time-series conditions, the transform must keep the leading
+    dimensions ``[n_windows, unroll_length, n_nodes]`` of the feature
+    attribute, while columns may be added. The state and control columns
+    are fixed when the condition is created and selected in ``evaluate``,
+    after the transform: an added column is used only if its label is
+    declared in the condition's ``state`` or ``control``. Selection by
+    index is discouraged here, since added columns may shift the indices.
+
     :Example:
 
         >>> from pina import DataModule, Trainer
@@ -65,6 +83,106 @@ class DataModule(LightningDataModule):
         ...     shuffle=True,
         ... )
         >>> trainer = Trainer(solver=solver, datamodule=data_module)
+
+        Transforms. The data module calls ``transform(mini_batch)`` with the
+        mini-batch only: any other argument, such as statistics computed by
+        the user beforehand, is fixed by a function that builds the
+        transform (or by :func:`functools.partial`, or by a class with a
+        ``__call__`` method).
+
+        >>> # Normalize the node features, keeping the labels
+        >>> def make_normalize(mean, std):
+        ...     def normalize(mini_batch):
+        ...         x = mini_batch.x
+        ...         mini_batch.x = LabelTensor(
+        ...             (x.as_subclass(torch.Tensor) - mean) / std,
+        ...             labels=x.labels,
+        ...         )
+        ...         return mini_batch
+        ...     return normalize
+        >>> normalize = make_normalize(x_mean, x_std)
+        >>>
+        >>> # Edge features computed on each subgraph
+        >>> def make_edge_features(edge_scale):
+        ...     def edge_features(mini_batch):
+        ...         src, dst = mini_batch.edge_index
+        ...         rel = mini_batch.pos[dst] - mini_batch.pos[src]
+        ...         mini_batch.edge_attr = torch.cat(
+        ...             [rel, rel.norm(dim=-1, keepdim=True)], dim=-1
+        ...         ) / edge_scale
+        ...         return mini_batch
+        ...     return edge_features
+        >>> edge_features = make_edge_features(edge_scale)
+        >>>
+        >>> # Mask attached as a separate attribute: x is left unchanged, so
+        >>> # nothing has to be declared in the condition. ``evaluate`` only
+        >>> # replaces x, so the attribute stays available on the graph.
+        >>> # A plain tensor is indexed: a LabelTensor keeps its last (label)
+        >>> # dimension, giving a [n_nodes, 1] mask instead of [n_nodes].
+        >>> def dirichlet_mask(mini_batch):
+        ...     x = mini_batch.x.extract(["node_type"])
+        ...     node_type = x.as_subclass(torch.Tensor)
+        ...     mini_batch.dirichlet = node_type[0, 0, :, 0] == 1
+        ...     return mini_batch
+        >>>
+        >>> # Column concatenated to x, to be used as a model input. The model
+        >>> # receives only the state and control columns, so the new label
+        >>> # must be declared when the condition is created. It belongs to
+        >>> # the control, since the model does not predict it:
+        >>> #     GraphTimeSeriesCondition(
+        >>> #         graph, state=STATE, control=CONTROL + ["is_dirichlet"])
+        >>> # The labels are looked up in ``evaluate``, after the transform,
+        >>> # so the column does not need to exist when the condition is
+        >>> # created. A default ``state=None`` is computed from the original
+        >>> # columns and would not include it either.
+        >>> def add_dirichlet_column(mini_batch):
+        ...     x = mini_batch.x
+        ...     x_raw = x.as_subclass(torch.Tensor)
+        ...     mask = (x.extract(["node_type"]) == 1).as_subclass(torch.Tensor)
+        ...     mini_batch.x = LabelTensor(
+        ...         torch.cat([x_raw, mask.float()], dim=-1),
+        ...         labels=x.labels + ["is_dirichlet"],
+        ...     )
+        ...     return mini_batch
+        >>>
+        >>> # Tensor conditions receive a dictionary of fields, e.g.
+        >>> # {"input": ..., "target": ...} for an InputTargetCondition, or
+        >>> # {"input": ..., "equation": ...} for an InputEquationCondition.
+        >>> # A new dictionary is returned: ``**mini_batch`` copies every
+        >>> # field, then "input" and "target" are overwritten. The tensors
+        >>> # are views of the condition's data, so they are never modified
+        >>> # in place. This example applies to input-target conditions only.
+        >>> def make_scale_input_target(in_mean, in_std, out_mean, out_std):
+        ...     def scale_input_target(mini_batch):
+        ...         return {
+        ...             **mini_batch,
+        ...             "input": (mini_batch["input"] - in_mean) / in_std,
+        ...             "target": (mini_batch["target"] - out_mean) / out_std,
+        ...         }
+        ...     return scale_input_target
+        >>> scale_input_target = make_scale_input_target(
+        ...     in_mean, in_std, out_mean, out_std
+        ... )
+        >>>
+        >>> # Several transforms in sequence
+        >>> def compose(*fns):
+        ...     def apply(mini_batch):
+        ...         for fn in fns:
+        ...             mini_batch = fn(mini_batch)
+        ...         return mini_batch
+        ...     return apply
+        >>>
+        >>> data_module = DataModule(
+        ...     problem=problem,
+        ...     transform=compose(
+        ...         normalize, edge_features, add_dirichlet_column
+        ...     ),
+        ... )
+        >>> # Or one transform per condition
+        >>> data_module = DataModule(
+        ...     problem=problem,
+        ...     transform={"time": normalize, "data": scale_input_target},
+        ... )
     """
 
     # Available batching modes
@@ -82,6 +200,7 @@ class DataModule(LightningDataModule):
         num_workers=0,
         pin_memory=False,
         mini_batch_rule=None,
+        transform=None,
     ):
         """
         Initialization of the :class:`DataModule` class.
@@ -143,6 +262,20 @@ class DataModule(LightningDataModule):
             A ``batch_size`` set in a rule takes precedence over the global
             one. Default is ``None``.
         :type mini_batch_rule: dict[str, dict] | None
+        :param transform: Function applied once to every stored mini-batch
+            in :meth:`setup`, right after the condition builds its
+            mini-batches, for the training, validation and test splits
+            alike. It receives one mini-batch (a dictionary of fields for
+            tensor conditions, a graph for graph conditions) and returns
+            the transformed mini-batch of the same kind. It must not modify
+            tensors in place, since mini-batches may share memory with the
+            condition's data. Pass a callable to apply it to every
+            condition with stored mini-batches, or a mapping from condition
+            names to callables to apply it per condition. For graph
+            time-series conditions, see the class description for the
+            rules on the feature columns. ``None`` applies no transform.
+            Default is ``None``.
+        :type transform: Callable | dict[str, Callable] | None
         :raises ValueError: If ``train_size``, ``val_size``, or ``test_size``
             is not a float in the interval ``[0, 1]``.
         :raises ValueError: If the sum of ``train_size``, ``val_size``, and
@@ -158,6 +291,8 @@ class DataModule(LightningDataModule):
         :raises DeprecationWarning: If ``batch_size`` is a mapping.
         :raises ValueError: If ``batching_mode`` is not one of the available
             options.
+        :raises ValueError: If a ``transform`` mapping refers to unknown
+            conditions.
         :raises UserWarning: If ``num_workers`` or ``pin_memory`` are set
             without a batch size.
         """
@@ -237,6 +372,16 @@ class DataModule(LightningDataModule):
                 f"Expected one of: {sorted(self._AVAIL_BATCHING_MODES)}."
             )
 
+        # A transform mapping must refer to existing conditions
+        if isinstance(transform, dict):
+            unknown = set(transform) - set(problem.conditions)
+            if unknown:
+                raise ValueError(
+                    f"`transform` refers to unknown conditions: "
+                    f"{sorted(unknown)}. Valid conditions are: "
+                    f"{sorted(problem.conditions)}."
+                )
+
         # Warn if dataloader options are set without any batch size
         any_batch_size = batch_size is not None or any(
             rule.get("batch_size") is not None for rule in rules.values()
@@ -259,6 +404,7 @@ class DataModule(LightningDataModule):
         self.train_size = train_size
         self.val_size = val_size
         self.test_size = test_size
+        self.transform = transform
 
     @property
     def batching_aggregation(self):
@@ -299,6 +445,71 @@ class DataModule(LightningDataModule):
         rule = dict(self.mini_batch_rule.get(name, {}))
         rule.setdefault("batch_size", self.batch_size)
         return rule
+
+    def _condition_transform(self, name):
+        """
+        Return the transform of a condition.
+
+        :param str name: The condition name.
+        :return: The transform applied to the condition's mini-batches, or
+            ``None`` if the condition has no transform.
+        :rtype: Callable | None
+        """
+        if isinstance(self.transform, dict):
+            return self.transform.get(name)
+        return self.transform
+
+    def _apply_transform(self, name, condition, transform):
+        """
+        Apply a transform to every stored mini-batch of a condition.
+
+        For graph time-series conditions, check that the transform keeps
+        the leading dimensions ``[n_windows, unroll_length, n_nodes]`` of
+        the feature attribute. The last (feature) dimension may change, so
+        that columns can be added.
+
+        :param str name: The condition name.
+        :param ConditionInterface condition: The condition whose stored
+            mini-batches are transformed.
+        :param Callable transform: The transform applied to each mini-batch.
+        :return: None.
+        :rtype: None
+        :raises ValueError: If the transform changes the leading dimensions
+            of the feature attribute of a graph time-series condition.
+        """
+        # Local import to avoid a circular import with the condition module
+        from pina._src.condition.graph_time_series_condition import (
+            GraphTimeSeriesCondition,
+        )
+
+        # Conditions sampled at training time store no mini-batches
+        if not hasattr(condition, "data"):
+            return
+
+        # Leading dimensions [n_windows, unroll_length, n_nodes] of a graph
+        # time-series feature attribute; the feature dimension is ignored
+        def leading_shape(mini_batch):
+            features = getattr(mini_batch, condition.key, None)
+            return tuple(getattr(features, "shape", ()))[:-1]
+
+        check = isinstance(condition, GraphTimeSeriesCondition)
+        transformed = []
+        for mini_batch in condition.data:
+            # Read before the call, since the transform may edit the graph
+            before = leading_shape(mini_batch) if check else None
+            mini_batch = transform(mini_batch)
+            if check and leading_shape(mini_batch) != before:
+                raise ValueError(
+                    f"The `transform` of condition '{name}' changed the "
+                    f"leading dimensions of '{condition.key}' from {before} "
+                    f"to {leading_shape(mini_batch)}. Graph time-series "
+                    "conditions require the shape [n_windows, "
+                    "unroll_length, n_nodes, features]: only the feature "
+                    "dimension may change."
+                )
+            transformed.append(mini_batch)
+
+        condition.data = transformed
 
     def enumerate_condition(self):
         """
@@ -438,10 +649,13 @@ class DataModule(LightningDataModule):
         Move the problem's discretized domains into their conditions, then
         call each condition's ``store_mini_batches`` method with the
         ``mini_batch_rule`` of that condition, using the global
-        ``batch_size`` when the rule does not set one.
+        ``batch_size`` when the rule does not set one, and apply the
+        condition's ``transform``, if any, to every stored mini-batch.
 
         All accepted stages perform the same setup. Calling this method
-        again rebuilds the mini-batches and the dataset splits.
+        again rebuilds the mini-batches from the condition's data and
+        applies the transform again, so the transform is never applied
+        twice to the same mini-batch.
 
         :param stage: The Lightning setup stage. Accepted values are
             ``"fit"``, ``"test"``, and ``None``. Default is ``None``.
@@ -450,6 +664,8 @@ class DataModule(LightningDataModule):
         :rtype: None
         :raises ValueError: If the stage is not ``"fit"``, ``"test"``,
             or ``None``.
+        :raises ValueError: If a transform changes the leading dimensions
+            of the feature attribute of a graph time-series condition.
         """
         if stage not in ("fit", "test", None):
             raise ValueError(
@@ -462,6 +678,9 @@ class DataModule(LightningDataModule):
             condition.store_mini_batches(
                 **self._condition_mini_batch_rule(name)
             )
+            transform = self._condition_transform(name)
+            if transform is not None:
+                self._apply_transform(name, condition, transform)
 
         self.enumerate_condition()
         self.create_datasets()
