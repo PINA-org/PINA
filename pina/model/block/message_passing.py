@@ -7,6 +7,7 @@ __all__ = [
     "RadialFieldNetworkBlock",
     "EquivariantGraphNeuralOperatorBlock",
     "MeshGraphNetBlock",
+    "GraphTransformerBlock",
 ]
 
 from pina._src.model.block.message_passing.interaction_network_block import (
@@ -26,4 +27,7 @@ from pina._src.model.block.message_passing.equivariant_graph_neural_operator_blo
 )
 from pina._src.model.block.message_passing.mesh_graph_net_block import (
     MeshGraphNetBlock,
+)
+from pina._src.model.block.message_passing.graph_transformer_block import (
+    GraphTransformerBlock,
 )

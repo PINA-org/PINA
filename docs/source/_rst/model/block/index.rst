@@ -24,6 +24,7 @@ pina.model.block
     Radial Field Network Block <message_passing/radial_field_network_block>
     EquivariantGraphNeuralOperatorBlock <message_passing/equivariant_graph_neural_operator_block>
     MeshGraphNet Block <message_passing/mesh_graph_net_block>
+    Graph Transformer Block <message_passing/graph_transformer_block>
     Proper Orthogonal Decomposition <pod_block>
     Periodic Boundary Condition Embedding <pbc_embedding>
     Fourier Feature Embedding <fourier_embedding>
