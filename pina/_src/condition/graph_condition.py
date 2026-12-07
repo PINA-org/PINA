@@ -64,6 +64,15 @@ class GraphCondition(BaseCondition):
                 f"{sorted(self._mini_batch_keys)}."
             )
 
+    def apply_transform(self, transform):
+        """
+        Apply a transform to the whole graph of the condition.
+
+        :param Callable transform: The function applied to the graph. It
+            receives the graph and returns the transformed graph.
+        """
+        self.graph = transform(self.graph)
+
     def store_mini_batches(self, **kwargs):
         """
         Sample starting nodes and store their surrounding subgraphs.
