@@ -56,10 +56,13 @@ class GraphTransformerBlock(MessagePassing):
     normalization instead of a batch normalization, so that the output of a
     graph does not depend on the other graphs of the batch.
 
-    The node latents may have extra leading dimensions, such as the windows
-    of a time series, with shape ``[*, n_nodes, hidden_dim]``. The edge
-    features may have shape ``[n_edges, edge_dim]``, shared across the
-    leading dimensions, or ``[*, n_edges, edge_dim]``.
+    The node latents must have the node dimension second to last, with
+    shape ``[*, n_nodes, hidden_dim]``, where the extra leading dimensions
+    may be, for instance, the windows of a time series. The edge features
+    may have shape ``[n_edges, edge_dim]``, shared across the leading
+    dimensions, or ``[*, n_edges, edge_dim]``. Tensors with a different
+    layout, such as ``[n_nodes, *, hidden_dim]``, must be permuted before
+    calling the block.
 
     .. seealso::
 
@@ -90,7 +93,6 @@ class GraphTransformerBlock(MessagePassing):
         update_edges=False,
         activation=torch.nn.ReLU,
         clamp=5.0,
-        node_dim=-2,
         flow="source_to_target",
     ):
         """
@@ -111,7 +113,6 @@ class GraphTransformerBlock(MessagePassing):
         :param float clamp: The attention scores are clamped to
             ``[-clamp, clamp]`` before the softmax, for numerical stability,
             as in the original implementation. Default is 5.0.
-        :param int node_dim: The axis along which to propagate. Default is -2.
         :param str flow: The direction of message passing. Available options
             are "source_to_target" and "target_to_source". See
             :class:`torch_geometric.nn.MessagePassing` for more details.
@@ -125,7 +126,8 @@ class GraphTransformerBlock(MessagePassing):
         :raises ValueError: If ``update_edges`` is ``True`` and ``edge_dim``
             is ``None``.
         """
-        super().__init__(aggr="add", node_dim=node_dim, flow=flow)
+        # The nodes are on the second to last dimension: [*, n_nodes, hidden]
+        super().__init__(aggr="add", node_dim=-2, flow=flow)
 
         # Check values
         check_positive_integer(hidden_dim, strict=True)
