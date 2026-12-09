@@ -47,7 +47,7 @@ class DataModule(LightningDataModule):
     ``[condition_id, mini_batch_id]`` rows, and the mini-batches are
     materialized in :meth:`transfer_batch_to_device`.
 
-    An optional ``transform`` is applied once to the whole data of each
+    An optional ``pre_transform`` is applied once to the whole data of each
     condition in :meth:`setup`, before the mini-batches are built, e.g. to
     normalize the data with statistics computed by the user, add features,
     or attach masks. It receives the condition's data and returns the
@@ -96,7 +96,10 @@ class DataModule(LightningDataModule):
         ...     return {**data, "input": (data["input"] - mean) / std}
         >>> data_module = DataModule(
         ...     problem=problem,
-        ...     transform={"time": normalize_graph, "data": normalize_tensors},
+        ...     pre_transform={
+        ...         "time": normalize_graph,
+        ...         "data": normalize_tensors,
+        ...     },
         ... )
     """
 
@@ -115,7 +118,7 @@ class DataModule(LightningDataModule):
         num_workers=0,
         pin_memory=False,
         mini_batch_rule=None,
-        transform=None,
+        pre_transform=None,
     ):
         """
         Initialization of the :class:`DataModule` class.
@@ -177,7 +180,7 @@ class DataModule(LightningDataModule):
             A ``batch_size`` set in a rule takes precedence over the global
             one. Default is ``None``.
         :type mini_batch_rule: dict[str, dict] | None
-        :param transform: Function applied once to the whole data of a
+        :param pre_transform: Function applied once to the whole data of a
             condition in :meth:`setup`, before its mini-batches are built,
             for the training, validation and test splits alike. It
             receives the condition's data (a dictionary of tensor fields for
@@ -190,7 +193,7 @@ class DataModule(LightningDataModule):
             apply it per condition. Conditions without stored data, such as
             domain conditions, do not support transforms. ``None`` applies
             no transform. Default is ``None``.
-        :type transform: Callable | dict[str, Callable] | None
+        :type pre_transform: Callable | dict[str, Callable] | None
         :raises ValueError: If ``train_size``, ``val_size``, or ``test_size``
             is not a float in the interval ``[0, 1]``.
         :raises ValueError: If the sum of ``train_size``, ``val_size``, and
@@ -206,7 +209,7 @@ class DataModule(LightningDataModule):
         :raises DeprecationWarning: If ``batch_size`` is a mapping.
         :raises ValueError: If ``batching_mode`` is not one of the available
             options.
-        :raises ValueError: If a ``transform`` mapping refers to unknown
+        :raises ValueError: If a ``pre_transform`` mapping refers to unknown
             conditions.
         :raises UserWarning: If ``num_workers`` or ``pin_memory`` are set
             without a batch size.
@@ -287,15 +290,17 @@ class DataModule(LightningDataModule):
                 f"Expected one of: {sorted(self._AVAIL_BATCHING_MODES)}."
             )
 
-        # The transform is always stored as a mapping from condition names
-        if transform is None:
-            transform = {}
-        if not isinstance(transform, dict):
-            transform = {name: transform for name in problem.conditions}
-        unknown = set(transform) - set(problem.conditions)
+        # The pre_transform is always stored as a mapping from condition names
+        if pre_transform is None:
+            pre_transform = {}
+        if not isinstance(pre_transform, dict):
+            pre_transform = {
+                name: pre_transform for name in problem.conditions
+            }
+        unknown = set(pre_transform) - set(problem.conditions)
         if unknown:
             raise ValueError(
-                f"`transform` refers to unknown conditions: "
+                f"`pre_transform` refers to unknown conditions: "
                 f"{sorted(unknown)}. Valid conditions are: "
                 f"{sorted(problem.conditions)}."
             )
@@ -322,7 +327,7 @@ class DataModule(LightningDataModule):
         self.train_size = train_size
         self.val_size = val_size
         self.test_size = test_size
-        self.transform = transform
+        self.pre_transform = pre_transform
         self._transformed = False
 
     @property
@@ -500,7 +505,7 @@ class DataModule(LightningDataModule):
         """
         Store each condition's mini-batches and create all dataset splits.
 
-        Apply the ``transform`` of each condition to its whole data, move
+        Apply the ``pre_transform`` of each condition to its whole data, move
         the problem's discretized domains into their conditions, then call
         each condition's ``store_mini_batches`` method with the
         ``mini_batch_rule`` of that condition, using the global
@@ -528,8 +533,8 @@ class DataModule(LightningDataModule):
         # Before moving the discretized domains: domain conditions are
         # still recognized, and raise if a transform is given for them
         if not self._transformed:
-            for name, transform in self.transform.items():
-                self.problem.conditions[name].apply_transform(transform)
+            for name, transform in self.pre_transform.items():
+                self.problem.conditions[name].pre_transform(transform)
             self._transformed = True
 
         self.problem.move_discretisation_into_conditions()

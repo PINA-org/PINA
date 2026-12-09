@@ -76,7 +76,7 @@ class DomainEquationCondition(BaseCondition):
             "condition."
         )
 
-    def apply_transform(self, transform):
+    def pre_transform(self, transform):
         """
         Transforms are not supported: the condition stores no data, since
         its points are sampled from the domain.

@@ -17,7 +17,7 @@ class TensorCondition(BaseCondition):
 
     _avail_data_cls = (torch.Tensor, LabelTensor)
 
-    def apply_transform(self, transform):
+    def pre_transform(self, transform):
         """
         Apply a transform to the whole tensor fields of the condition.
 

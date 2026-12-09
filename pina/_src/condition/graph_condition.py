@@ -64,7 +64,7 @@ class GraphCondition(BaseCondition):
                 f"{sorted(self._mini_batch_keys)}."
             )
 
-    def apply_transform(self, transform):
+    def pre_transform(self, transform):
         """
         Apply a transform to the whole graph of the condition.
 

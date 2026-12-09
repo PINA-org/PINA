@@ -52,7 +52,7 @@ class ConditionInterface(metaclass=ABCMeta):
         :rtype: Any
         """
 
-    def apply_transform(self, transform):
+    def pre_transform(self, transform):
         """
         Apply a transform to the whole data of the condition.
 

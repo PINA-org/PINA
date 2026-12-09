@@ -642,7 +642,7 @@ class TwoDataProblem(BaseProblem):
         super().__init__()
 
 
-def test_transform_tensor_condition():
+def test_pre_transform_tensor_condition():
     problem = _create_problem("tensor")
     name = next(iter(problem.conditions))
     raw = problem.conditions[name]._input.clone()
@@ -653,7 +653,10 @@ def test_transform_tensor_condition():
         return {**data, "input": data["input"] * 2}
 
     dm = DataModule(
-        problem=problem, batch_size=10, shuffle=False, transform=double_input
+        problem=problem,
+        batch_size=10,
+        shuffle=False,
+        pre_transform=double_input,
     )
     dm.setup()
     # A second setup rebuilds the mini-batches: no double application
@@ -670,7 +673,7 @@ def test_transform_tensor_condition():
     assert torch.allclose(condition.data[0]["input"], raw[:10] * 2)
 
 
-def test_transform_per_condition():
+def test_pre_transform_per_condition():
     problem = TwoDataProblem()
     raw_first = problem.conditions["first"]._input.clone()
     raw_second = problem.conditions["second"]._input.clone()
@@ -678,14 +681,14 @@ def test_transform_per_condition():
     def double_input(data):
         return {**data, "input": data["input"] * 2}
 
-    dm = DataModule(problem=problem, transform={"first": double_input})
+    dm = DataModule(problem=problem, pre_transform={"first": double_input})
     dm.setup()
 
     assert torch.allclose(problem.conditions["first"]._input, raw_first * 2)
     assert torch.allclose(problem.conditions["second"]._input, raw_second)
 
 
-def test_transform_callable_applies_to_every_condition():
+def test_pre_transform_callable_applies_to_every_condition():
     problem = TwoDataProblem()
     names = []
 
@@ -693,29 +696,31 @@ def test_transform_callable_applies_to_every_condition():
         names.append(data["input"].shape)
         return data
 
-    DataModule(problem=problem, transform=record).setup()
+    DataModule(problem=problem, pre_transform=record).setup()
     assert len(names) == len(problem.conditions)
 
 
-def test_transform_unknown_condition_raises():
+def test_pre_transform_unknown_condition_raises():
     problem = _create_problem("pinn")
 
     with pytest.raises(ValueError, match="unknown conditions"):
-        DataModule(problem=problem, transform={"missing": lambda data: data})
+        DataModule(
+            problem=problem, pre_transform={"missing": lambda data: data}
+        )
 
 
 @pytest.mark.parametrize("per_condition", [False, True])
-def test_transform_domain_condition_raises(per_condition):
+def test_pre_transform_domain_condition_raises(per_condition):
     # Domain conditions store no data: their points are sampled
     problem = _create_problem("pinn")
     transform = {"D": lambda data: data} if per_condition else lambda d: d
 
-    dm = DataModule(problem=problem, transform=transform)
+    dm = DataModule(problem=problem, pre_transform=transform)
     with pytest.raises(NotImplementedError):
         dm.setup()
 
 
-def test_transform_graph_time_series_whole_graph():
+def test_pre_transform_graph_time_series_whole_graph():
     problem = GraphTimeSeriesProblem()
     received = []
 
@@ -728,7 +733,7 @@ def test_transform_graph_time_series_whole_graph():
         return graph
 
     dm = DataModule(
-        problem=problem, mini_batch_rule=_TIME_RULE, transform=normalize
+        problem=problem, mini_batch_rule=_TIME_RULE, pre_transform=normalize
     )
     dm.setup()
     dm.setup()
@@ -743,7 +748,7 @@ def test_transform_graph_time_series_whole_graph():
     assert x.max() <= 0.25
 
 
-def test_transform_graph_node_attribute_reaches_subgraphs():
+def test_pre_transform_graph_node_attribute_reaches_subgraphs():
     # A node attribute added to the whole graph is cut with each subgraph
     problem = GraphTimeSeriesProblem()
 
@@ -752,7 +757,7 @@ def test_transform_graph_node_attribute_reaches_subgraphs():
         return graph
 
     dm = DataModule(
-        problem=problem, mini_batch_rule=_TIME_RULE, transform=add_mask
+        problem=problem, mini_batch_rule=_TIME_RULE, pre_transform=add_mask
     )
     dm.setup()
 
@@ -783,12 +788,14 @@ def _labels_received_by_model(condition):
     return received
 
 
-def test_transform_graph_time_series_declared_column_reaches_model():
+def test_pre_transform_graph_time_series_declared_column_reaches_model():
     # "w" does not exist when the condition is created: it is added by the
     # transform, and its label is declared as control beforehand
     problem = GraphTimeSeriesProblem(state=["u", "v"], control=["w"])
     dm = DataModule(
-        problem=problem, mini_batch_rule=_TIME_RULE, transform=_add_column_w
+        problem=problem,
+        mini_batch_rule=_TIME_RULE,
+        pre_transform=_add_column_w,
     )
     dm.setup()
 
@@ -801,13 +808,15 @@ def test_transform_graph_time_series_declared_column_reaches_model():
     assert all(labels == ["u", "v", "w"] for labels in received)
 
 
-def test_transform_graph_time_series_undeclared_column_is_ignored():
+def test_pre_transform_graph_time_series_undeclared_column_is_ignored():
     # The state defaults to the columns at creation, ["u", "v"]: a column added
     # by the transform and declared neither as state nor as control is kept in
     # the mini-batch but never passed to the model
     problem = GraphTimeSeriesProblem()
     dm = DataModule(
-        problem=problem, mini_batch_rule=_TIME_RULE, transform=_add_column_w
+        problem=problem,
+        mini_batch_rule=_TIME_RULE,
+        pre_transform=_add_column_w,
     )
     dm.setup()
 
