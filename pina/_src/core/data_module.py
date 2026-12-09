@@ -47,6 +47,22 @@ class DataModule(LightningDataModule):
     ``[condition_id, mini_batch_id]`` rows, and the mini-batches are
     materialized in :meth:`transfer_batch_to_device`.
 
+    An optional ``pre_transform`` is applied once to the whole data of each
+    condition in :meth:`setup`, before the mini-batches are built, e.g. to
+    normalize the data with statistics computed by the user, add features,
+    or attach masks. It receives the condition's data and returns the
+    transformed data: a dictionary of tensor fields for tensor conditions,
+    a graph for graph conditions. Since it runs once, it is not suited to
+    random augmentations that should change at every epoch. For
+    input-target conditions, the :class:`~pina.callback.DataNormalizer`
+    callback computes the normalization statistics on the training split
+    instead.
+
+    For graph time-series conditions, columns may be added to the feature
+    attribute. The state and control columns are fixed when the condition
+    is created and selected in ``evaluate``: an added column is used only
+    if its label is declared in the condition's ``state`` or ``control``.
+
     :Example:
 
         >>> from pina import DataModule, Trainer
@@ -65,6 +81,26 @@ class DataModule(LightningDataModule):
         ...     shuffle=True,
         ... )
         >>> trainer = Trainer(solver=solver, datamodule=data_module)
+
+        Transforms receive the whole data of a condition: the graph for
+        graph conditions, a dictionary of tensor fields for tensor
+        conditions.
+
+        >>> def normalize_graph(graph):
+        ...     x = graph.x
+        ...     graph.x = LabelTensor(
+        ...         (x.as_subclass(torch.Tensor) - mean) / std, labels=x.labels
+        ...     )
+        ...     return graph
+        >>> def normalize_tensors(data):
+        ...     return {**data, "input": (data["input"] - mean) / std}
+        >>> data_module = DataModule(
+        ...     problem=problem,
+        ...     pre_transform={
+        ...         "time": normalize_graph,
+        ...         "data": normalize_tensors,
+        ...     },
+        ... )
     """
 
     # Available batching modes
@@ -82,6 +118,7 @@ class DataModule(LightningDataModule):
         num_workers=0,
         pin_memory=False,
         mini_batch_rule=None,
+        pre_transform=None,
     ):
         """
         Initialization of the :class:`DataModule` class.
@@ -143,6 +180,20 @@ class DataModule(LightningDataModule):
             A ``batch_size`` set in a rule takes precedence over the global
             one. Default is ``None``.
         :type mini_batch_rule: dict[str, dict] | None
+        :param pre_transform: Function applied once to the whole data of a
+            condition in :meth:`setup`, before its mini-batches are built,
+            for the training, validation and test splits alike. It
+            receives the condition's data (a dictionary of tensor fields for
+            tensor conditions, a graph for graph conditions) and returns the
+            transformed data of the same kind, which replaces the
+            condition's data: the data passed to the problem is modified if
+            the transform works in place. Calling :meth:`setup` again does
+            not apply it twice. Pass a callable to apply it to every
+            condition, or a mapping from condition names to callables to
+            apply it per condition. Conditions without stored data, such as
+            domain conditions, do not support transforms. ``None`` applies
+            no transform. Default is ``None``.
+        :type pre_transform: Callable | dict[str, Callable] | None
         :raises ValueError: If ``train_size``, ``val_size``, or ``test_size``
             is not a float in the interval ``[0, 1]``.
         :raises ValueError: If the sum of ``train_size``, ``val_size``, and
@@ -158,6 +209,8 @@ class DataModule(LightningDataModule):
         :raises DeprecationWarning: If ``batch_size`` is a mapping.
         :raises ValueError: If ``batching_mode`` is not one of the available
             options.
+        :raises ValueError: If a ``pre_transform`` mapping refers to unknown
+            conditions.
         :raises UserWarning: If ``num_workers`` or ``pin_memory`` are set
             without a batch size.
         """
@@ -237,6 +290,21 @@ class DataModule(LightningDataModule):
                 f"Expected one of: {sorted(self._AVAIL_BATCHING_MODES)}."
             )
 
+        # The pre_transform is always stored as a mapping from condition names
+        if pre_transform is None:
+            pre_transform = {}
+        if not isinstance(pre_transform, dict):
+            pre_transform = {
+                name: pre_transform for name in problem.conditions
+            }
+        unknown = set(pre_transform) - set(problem.conditions)
+        if unknown:
+            raise ValueError(
+                f"`pre_transform` refers to unknown conditions: "
+                f"{sorted(unknown)}. Valid conditions are: "
+                f"{sorted(problem.conditions)}."
+            )
+
         # Warn if dataloader options are set without any batch size
         any_batch_size = batch_size is not None or any(
             rule.get("batch_size") is not None for rule in rules.values()
@@ -259,6 +327,8 @@ class DataModule(LightningDataModule):
         self.train_size = train_size
         self.val_size = val_size
         self.test_size = test_size
+        self.pre_transform = pre_transform
+        self._transformed = False
 
     @property
     def batching_aggregation(self):
@@ -435,13 +505,15 @@ class DataModule(LightningDataModule):
         """
         Store each condition's mini-batches and create all dataset splits.
 
-        Move the problem's discretized domains into their conditions, then
-        call each condition's ``store_mini_batches`` method with the
+        Apply the ``pre_transform`` of each condition to its whole data, move
+        the problem's discretized domains into their conditions, then call
+        each condition's ``store_mini_batches`` method with the
         ``mini_batch_rule`` of that condition, using the global
         ``batch_size`` when the rule does not set one.
 
-        All accepted stages perform the same setup. Calling this method
-        again rebuilds the mini-batches and the dataset splits.
+        All accepted stages perform the same setup. The transforms are
+        applied only at the first call: calling this method again rebuilds
+        the mini-batches from the already transformed data.
 
         :param stage: The Lightning setup stage. Accepted values are
             ``"fit"``, ``"test"``, and ``None``. Default is ``None``.
@@ -450,11 +522,20 @@ class DataModule(LightningDataModule):
         :rtype: None
         :raises ValueError: If the stage is not ``"fit"``, ``"test"``,
             or ``None``.
+        :raises NotImplementedError: If a transform is given for a condition
+            without stored data, such as a domain condition.
         """
         if stage not in ("fit", "test", None):
             raise ValueError(
                 f"Invalid stage. Got {stage}, expected 'fit' or 'test'."
             )
+
+        # Before moving the discretized domains: domain conditions are
+        # still recognized, and raise if a transform is given for them
+        if not self._transformed:
+            for name, transform in self.pre_transform.items():
+                self.problem.conditions[name].pre_transform(transform)
+            self._transformed = True
 
         self.problem.move_discretisation_into_conditions()
 

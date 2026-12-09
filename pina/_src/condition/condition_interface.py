@@ -52,6 +52,21 @@ class ConditionInterface(metaclass=ABCMeta):
         :rtype: Any
         """
 
+    def pre_transform(self, transform):
+        """
+        Apply a transform to the whole data of the condition.
+
+        It is called by :class:`~pina.DataModule` once, before
+        :meth:`store_mini_batches`, so that the mini-batches are built from
+        the transformed data. Conditions that store data override it.
+
+        :param Callable transform: The function applied to the data.
+        :raises NotImplementedError: If the condition does not store data.
+        """
+        raise NotImplementedError(
+            f"{type(self).__name__} does not support transforms."
+        )
+
     def store_data(self, **kwargs):
         """
         Deprecated alias of :meth:`store_mini_batches`.

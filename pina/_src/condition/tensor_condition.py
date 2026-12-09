@@ -17,6 +17,26 @@ class TensorCondition(BaseCondition):
 
     _avail_data_cls = (torch.Tensor, LabelTensor)
 
+    def pre_transform(self, transform):
+        """
+        Apply a transform to the whole tensor fields of the condition.
+
+        :param Callable transform: The function applied to the data. It
+            receives a dictionary with the tensor fields of the condition,
+            e.g. ``{"input": ..., "target": ...}``, and returns a dictionary
+            with the transformed fields.
+        """
+        values = {
+            field: getattr(self, f"_{field}", None) for field in self.__fields__
+        }
+        fields = {
+            field: value
+            for field, value in values.items()
+            if isinstance(value, self._avail_data_cls)
+        }
+        for field, value in transform(fields).items():
+            setattr(self, f"_{field}", value)
+
     def store_mini_batches(self, batch_size=None):
         """
         Split the tensor fields into batches stored in ``self.data``.

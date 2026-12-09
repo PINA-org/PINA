@@ -76,6 +76,19 @@ class DomainEquationCondition(BaseCondition):
             "condition."
         )
 
+    def pre_transform(self, transform):
+        """
+        Transforms are not supported: the condition stores no data, since
+        its points are sampled from the domain.
+
+        :param Callable transform: The function applied to the data.
+        :raises NotImplementedError: Always.
+        """
+        raise NotImplementedError(
+            "Transforms are not supported for a DomainEquationCondition: "
+            "its points are sampled from the domain, not stored."
+        )
+
     def store_mini_batches(self, **kwargs):
         """
         Store the domain and the equation for the condition. It sets the
