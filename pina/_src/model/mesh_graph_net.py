@@ -1,7 +1,9 @@
 """Module for the MeshGraphNet model class."""
 
+import copy
 from pina._src.model.feed_forward import FeedForward
 import torch
+from torch_geometric.nn.aggr import Aggregation
 from pina._src.core.utils import check_positive_integer
 from pina._src.model.block.message_passing.mesh_graph_net_block import (
     MeshGraphNetBlock,
@@ -84,10 +86,14 @@ class MeshGraphNet(torch.nn.Module):
             blocks, i.e. the number of hops each node can see. Default is 15.
         :param torch.nn.Module activation: The activation function.
             Default is :class:`torch.nn.ReLU`.
-        :param str aggr: The aggregation scheme to use for message passing.
+        :param aggr: The aggregation scheme to use for message passing: a
+            string, e.g. "add" or "mean", or an aggregation module, e.g.
+            :class:`torch_geometric.nn.aggr.AttentionalAggregation`, copied
+            in each block so that its parameters are not shared.
             See :class:`torch_geometric.nn.MessagePassing` for more details.
             Default is "add", which sums the updated edge latents on the
             receiver nodes, as in the original implementation.
+        :type aggr: str | torch_geometric.nn.aggr.Aggregation
         :raises AssertionError: If ``node_feature_dim`` is not a positive
             integer.
         :raises AssertionError: If ``edge_feature_dim`` is not a positive
@@ -127,11 +133,16 @@ class MeshGraphNet(torch.nn.Module):
         )
         self.edge_norm = torch.nn.LayerNorm(hidden_dim)
 
-        # Processor: one block per step, parameters are not shared
+        # Processor: one block per step, parameters are not shared (an
+        # aggregation module is copied in each block)
         self.blocks = torch.nn.ModuleList(
             [
                 MeshGraphNetBlock(
-                    aggr=aggr,
+                    aggr=(
+                        copy.deepcopy(aggr)
+                        if isinstance(aggr, Aggregation)
+                        else aggr
+                    ),
                     hidden_dim=hidden_dim,
                     n_layers=n_layers,
                     activation=activation,
