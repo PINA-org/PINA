@@ -3,6 +3,7 @@ import torch
 from pina.graph import KNNGraph
 from pina.model import GraphNeuralOperator
 from torch_geometric.data import Batch
+from torch_geometric.nn.aggr import AttentionalAggregation
 
 x = [torch.rand(100, 6) for _ in range(10)]
 pos = [torch.rand(100, 3) for _ in range(10)]
@@ -132,3 +133,38 @@ def test_edge_attr_is_used():
     output_2 = model(data)
     assert not torch.allclose(output_1, output_2)
 
+
+@pytest.mark.parametrize("shared_weights", [True, False])
+def test_aggregation(shared_weights):
+    lifting_operator = torch.nn.Linear(6, 16)
+    projection_operator = torch.nn.Linear(16, 3)
+
+    # Default: mean of the messages, as before
+    model = GraphNeuralOperator(
+        lifting_operator=lifting_operator,
+        projection_operator=projection_operator,
+        edge_features=3,
+        n_layers=3,
+        shared_weights=shared_weights,
+    )
+    kernel = model.integral_kernels
+    blocks = [kernel.layers] if shared_weights else list(kernel.layers)
+    assert all(block.aggr == "mean" for block in blocks)
+
+    # An aggregation module (attention on the messages)
+    aggr = AttentionalAggregation(gate_nn=torch.nn.Linear(16, 1))
+    model = GraphNeuralOperator(
+        lifting_operator=lifting_operator,
+        projection_operator=projection_operator,
+        edge_features=3,
+        n_layers=3,
+        shared_weights=shared_weights,
+        aggr=aggr,
+    )
+    assert model(input_).shape == torch.Size([1000, 3])
+
+    # Unshared weights: one copy of the aggregation per kernel layer
+    kernel = model.integral_kernels
+    blocks = [kernel.layers] if shared_weights else list(kernel.layers)
+    modules = {id(block.aggr_module) for block in blocks}
+    assert len(modules) == len(blocks)

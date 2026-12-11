@@ -1,6 +1,7 @@
 import pytest
 import torch
 from torch_geometric.data import Data
+from torch_geometric.nn.aggr import AttentionalAggregation
 from pina import LabelTensor
 from pina.graph import Graph
 from pina.model import MeshGraphNet
@@ -112,3 +113,20 @@ def test_backward():
     output_ = model(graph)
     output_.mean().backward()
     assert graph.x.grad.shape == graph.x.shape
+
+
+@pytest.mark.parametrize("leading", [(), (3,)])
+def test_aggregation_module(leading):
+
+    # An aggregation module (attention on the messages) instead of "add"
+    aggr = AttentionalAggregation(gate_nn=torch.nn.Linear(8, 1))
+    model = make_model(n_message_passing_steps=3, aggr=aggr)
+    output_ = model(make_graph(leading))
+    assert output_.shape == (*leading, 10, output_dim)
+
+    # One copy per block: the aggregation parameters are not shared
+    modules = [block.aggr_module for block in model.blocks]
+    assert len({id(m) for m in modules}) == len(model.blocks)
+    assert all(m is not aggr for m in modules)
+    gate = [m.gate_nn.weight for m in modules]
+    assert len({w.data_ptr() for w in gate}) == len(model.blocks)
