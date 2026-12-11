@@ -28,6 +28,7 @@ pina.model.block
     Dense Attention <attention/dense_attention>
     Graph Attention <attention/graph_attention>
     Dot-Product Score <attention/dot_product_score>
+    Score Aggregation <attention/score_aggregation>
     Graph Attention Normalizations <attention/normalization>
     Proper Orthogonal Decomposition <pod_block>
     Periodic Boundary Condition Embedding <pbc_embedding>
