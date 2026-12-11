@@ -1,7 +1,9 @@
 """Module for the Graph Neural Operator model class."""
 
+import copy
 import torch
 from torch.nn import Tanh
+from torch_geometric.nn.aggr import Aggregation
 from pina._src.model.block.gno_block import GNOBlock
 from pina._src.model.kernel_neural_operator import KernelNeuralOperator
 
@@ -44,6 +46,7 @@ class GraphNeuralKernel(torch.nn.Module):
         internal_func=None,
         external_func=None,
         shared_weights=False,
+        aggr="mean",
     ):
         """
         Initialization of the :class:`GraphNeuralKernel` class.
@@ -64,6 +67,12 @@ class GraphNeuralKernel(torch.nn.Module):
             :class:`torch.nn.Tanh` activation. Default is ``None``.
         :param bool shared_weights: If ``True``, the weights of each kernel
             layer are shared. Default is ``False``.
+        :param aggr: The aggregation of the messages on the receiver nodes: a
+            string, e.g. "mean" or "add", or an aggregation module, e.g.
+            :class:`torch_geometric.nn.aggr.AttentionalAggregation`, copied
+            in each kernel layer unless the weights are shared.
+            Default is "mean".
+        :type aggr: str | torch_geometric.nn.aggr.Aggregation
         """
         super().__init__()
         if external_func is None:
@@ -80,6 +89,7 @@ class GraphNeuralKernel(torch.nn.Module):
                 inner_size=inner_size,
                 internal_func=internal_func,
                 external_func=external_func,
+                aggr=aggr,
             )
             self.n_layers = n_layers
             self._forward_func = self._forward_shared
@@ -94,6 +104,11 @@ class GraphNeuralKernel(torch.nn.Module):
                         inner_size=inner_size,
                         internal_func=internal_func,
                         external_func=external_func,
+                        aggr=(
+                            copy.deepcopy(aggr)
+                            if isinstance(aggr, Aggregation)
+                            else aggr
+                        ),
                     )
                     for _ in range(n_layers)
                 ]
@@ -190,6 +205,7 @@ class GraphNeuralOperator(KernelNeuralOperator):
         internal_func=None,
         external_func=None,
         shared_weights=True,
+        aggr="mean",
     ):
         """
         Initialization of the :class:`GraphNeuralOperator` class.
@@ -215,6 +231,11 @@ class GraphNeuralOperator(KernelNeuralOperator):
             :class:`torch.nn.Tanh`. activation. Default is ``None``.
         :param bool shared_weights: If ``True``, the weights of each kernel
             layer are shared. Default is ``False``.
+        :param aggr: The aggregation of the messages on the receiver nodes: a
+            string, e.g. "mean" or "add", or an aggregation module, e.g.
+            :class:`torch_geometric.nn.aggr.AttentionalAggregation`.
+            Default is "mean".
+        :type aggr: str | torch_geometric.nn.aggr.Aggregation
         """
 
         if internal_func is None:
@@ -234,6 +255,7 @@ class GraphNeuralOperator(KernelNeuralOperator):
                 internal_func=internal_func,
                 n_layers=n_layers,
                 shared_weights=shared_weights,
+                aggr=aggr,
             ),
             projection_operator=projection_operator,
         )

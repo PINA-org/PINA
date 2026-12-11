@@ -28,6 +28,7 @@ class GNOBlock(MessagePassing):
         inner_size=None,
         internal_func=None,
         external_func=None,
+        aggr="mean",
     ):
         """
         Initialization of the :class:`GNOBlock` class.
@@ -46,11 +47,16 @@ class GNOBlock(MessagePassing):
         :param torch.nn.Module external_func: The activation function applied to
             the output of the block. If ``None``, it uses the
             :class:`torch.nn.Tanh`. activation. Default is ``None``.
+        :param aggr: The aggregation of the messages on the receiver nodes: a
+            string, e.g. "mean" or "add", or an aggregation module, e.g.
+            :class:`torch_geometric.nn.aggr.AttentionalAggregation`.
+            Default is "mean".
+        :type aggr: str | torch_geometric.nn.aggr.Aggregation
         """
 
         from ...model.feed_forward import FeedForward
 
-        super().__init__(aggr="mean")  # Uses PyG's default aggregation
+        super().__init__(aggr=aggr)
         self.width = width
 
         if layers is None and inner_size is None:
