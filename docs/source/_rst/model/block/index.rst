@@ -24,6 +24,12 @@ pina.model.block
     Radial Field Network Block <message_passing/radial_field_network_block>
     EquivariantGraphNeuralOperatorBlock <message_passing/equivariant_graph_neural_operator_block>
     MeshGraphNet Block <message_passing/mesh_graph_net_block>
+    Base Attention <attention/base_attention>
+    Dense Attention <attention/dense_attention>
+    Graph Attention <attention/graph_attention>
+    Dot-Product Score <attention/dot_product_score>
+    Score Aggregation <attention/score_aggregation>
+    Graph Attention Normalizations <attention/normalization>
     Proper Orthogonal Decomposition <pod_block>
     Periodic Boundary Condition Embedding <pbc_embedding>
     Fourier Feature Embedding <fourier_embedding>
