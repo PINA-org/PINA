@@ -43,3 +43,5 @@ def __getattr__(name):
         )
 
         return globals()[_DEPRECATED_IMPORTS[name]]
+
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
