@@ -14,7 +14,7 @@ keywords = [
     "neural-operators", "equation-learning", "lightining"
 ]
 dependencies = [
-    "torch",
+    "torch<2.16",
     "lightning",
     "torch_geometric",
     "matplotlib",
